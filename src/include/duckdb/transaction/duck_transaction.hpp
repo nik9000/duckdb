@@ -106,8 +106,6 @@ public:
 	void PushWrite(UndoFlags type, DuckTableEntry &table_entry, RowVersionManager &info, idx_t vector_idx,
 	               idx_t base_row, const WrittenRows &written);
 	void PushSequenceUsage(SequenceCatalogEntry &entry, const SequenceData &data);
-	//! Copies the latest value of every used sequence into its undo entry, for the WAL
-	void WriteSequenceUsage();
 	void PushAppend(DuckTableEntry &table_entry, idx_t row_start, idx_t row_count);
 	UndoBufferReference CreateUpdateInfo(DuckTableEntry &table_entry, idx_t type_size, idx_t capacity,
 	                                     idx_t value_capacity, idx_t row_group_start);
@@ -131,6 +129,8 @@ public:
 	}
 
 private:
+	//! Copies the latest value of every used sequence into its undo entry, for the WAL
+	void WriteSequenceUsage();
 	//! The undo buffer is used to store old versions of rows that are updated
 	//! or deleted
 	UndoBuffer undo_buffer;

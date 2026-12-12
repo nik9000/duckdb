@@ -137,22 +137,25 @@ UndoBufferReference DuckTransaction::CreateUpdateInfo(DuckTableEntry &table_entr
 }
 
 void DuckTransaction::PushSequenceUsage(SequenceCatalogEntry &sequence, const SequenceData &data) {
-	lock_guard<mutex> l(sequence_lock);
-	auto entry = sequence_usage.find(sequence);
-	if (entry == sequence_usage.end()) {
-		auto undo_entry = undo_buffer.CreateEntry(UndoFlags::SEQUENCE_VALUE, sizeof(SequenceValue));
-		SequenceUsage usage;
-		usage.undo_entry = undo_entry.GetBufferPointer();
-		usage.value.entry = &sequence;
-		entry = sequence_usage.emplace(sequence, usage).first;
-	}
-	// WriteSequenceUsage copies this into the undo entry at commit, so nextval never has to pin the undo block
-	auto &value = entry->second.value;
-	D_ASSERT(RefersToSameObject(*value.entry, sequence));
+	SequenceValue value;
+	value.entry = &sequence;
 	value.usage_count = data.usage_count;
 	value.counter = data.counter;
 	value.has_last_value = data.last_value.has_value();
 	value.last_value = data.last_value.value_or(0);
+
+	lock_guard<mutex> l(sequence_lock);
+	auto entry = sequence_usage.find(sequence);
+	if (entry == sequence_usage.end()) {
+		// CreateEntry's handle is still pinned, so filling the entry now is free and it's never left uninitialized
+		auto undo_entry = undo_buffer.CreateEntry(UndoFlags::SEQUENCE_VALUE, sizeof(SequenceValue));
+		*reinterpret_cast<SequenceValue *>(undo_entry.GetDataMutable()) = value;
+		sequence_usage.emplace(sequence, SequenceUsage {undo_entry.GetBufferPointer(), value});
+		return;
+	}
+	// WriteSequenceUsage copies this into the undo entry at commit, so nextval never has to pin the undo block
+	D_ASSERT(RefersToSameObject(*entry->second.value.entry, sequence));
+	entry->second.value = value;
 }
 
 void DuckTransaction::WriteSequenceUsage() {

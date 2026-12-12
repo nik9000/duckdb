@@ -52,7 +52,7 @@ SET memory_limit='1MB'
 statement ok
 SET memory_limit='1GB'
 
-# Use the sequence, re-pinning the undo buffer for a bit
+# Use the sequence again, which only updates the transaction's copy that the commit writes into the evicted block
 statement ok
 INSERT INTO ev (x) VALUES (2)
 
